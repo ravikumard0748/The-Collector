@@ -1,4 +1,5 @@
-﻿import json
+﻿import asyncio
+import json
 import logging
 from datetime import datetime
 from typing import Any
@@ -38,12 +39,24 @@ class EntityExtractor:
                 "mode": mode.value,
                 "content_chars": len(content),
                 "chunk_count": len(chunks),
+                "chunk_sizes": [len(c) for c in chunks],
                 "chunk_size_limit": settings.llm_chunk_size_chars,
             },
         )
 
-        # Parallel async calls to Groq, one per chunk.
-        payloads = await self.groq.batch_generate(prompts)
+        # Sequential Groq calls with delay between each to avoid rate limits.
+        payloads: list[Any] = []
+        for index, prompt in enumerate(prompts, start=1):
+            try:
+                payload = await self.groq.generate_json(prompt)
+                payloads.append(payload)
+            except Exception as exc:
+                payloads.append(exc)
+                logger.warning(
+                    "llm_chunk_failed", extra={"chunk": index, "error": str(exc)}
+                )
+            if index < len(prompts):
+                await asyncio.sleep(5)
 
         stamp = datetime.utcnow().strftime("%Y%m%d%H%M%S")
         merged: list[dict[str, Any]] = []
@@ -134,6 +147,15 @@ class EntityExtractor:
 
         if current:
             chunks.append(current)
+
+        # Merge small trailing fragments back into the previous chunk to avoid
+        # unnecessary Groq calls for tiny edge-content chunks.
+        if len(chunks) > 1:
+            last = chunks[-1]
+            if len(last) < limit * 0.2:
+                chunks[-2] = chunks[-2] + separator + last
+                chunks.pop()
+
         return chunks
 
     def _strip_links(self, body: str) -> str:

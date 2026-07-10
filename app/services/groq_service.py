@@ -58,35 +58,48 @@ class GroqService:
             "llm_prompt",
             extra={"prompt_chars": len(prompt), "prompt_tokens_est": len(prompt) // 4},
         )
-        try:
-            completion = await asyncio.to_thread(
-                client.chat.completions.create,
-                model=self.model,
-                messages=[{"role": "user", "content": prompt}],
-                temperature=self.temperature,
-                max_tokens=self.max_tokens,
-                response_format={"type": "json_object"},
-            )
-            raw = completion.choices[0].message.content or ""
-            logger.info(
-                "groq_execution",
-                extra={
-                    "model": self.model,
-                    "usage": str(getattr(completion, "usage", {})),
-                    "response_chars": len(raw),
-                },
-            )
+        last_error: Exception | None = None
+        for attempt in range(3):
             try:
-                return json.loads(_extract_json(raw))
-            except json.JSONDecodeError as exc:
-                snippet = raw[:500].replace("\n", " ")
-                raise LLMError(
-                    f"The LLM did not return valid JSON. Response starts with: {snippet}"
-                ) from exc
-        except LLMError:
-            raise
-        except Exception as exc:
-            raise LLMError(f"Groq generation failed: {exc}") from exc
+                completion = await asyncio.to_thread(
+                    client.chat.completions.create,
+                    model=self.model,
+                    messages=[{"role": "user", "content": prompt}],
+                    temperature=self.temperature,
+                    max_tokens=self.max_tokens,
+                    response_format={"type": "json_object"},
+                )
+                raw = completion.choices[0].message.content or ""
+                logger.info(
+                    "groq_execution",
+                    extra={
+                        "model": self.model,
+                        "usage": str(getattr(completion, "usage", {})),
+                        "response_chars": len(raw),
+                    },
+                )
+                try:
+                    return json.loads(_extract_json(raw))
+                except json.JSONDecodeError as exc:
+                    snippet = raw[:500].replace("\n", " ")
+                    raise LLMError(
+                        f"The LLM did not return valid JSON. Response starts with: {snippet}"
+                    ) from exc
+            except LLMError:
+                raise
+            except Exception as exc:
+                last_error = exc
+                msg = str(exc)
+                if "429" in msg or "rate_limit" in msg.lower():
+                    wait = (attempt + 1) * 4
+                    logger.warning(
+                        "groq_rate_limit",
+                        extra={"attempt": attempt + 1, "wait_seconds": wait, "error": msg},
+                    )
+                    await asyncio.sleep(wait)
+                    continue
+                raise LLMError(f"Groq generation failed: {exc}") from exc
+        raise LLMError(f"Groq generation failed after retries: {last_error}") from last_error
 
     async def batch_generate(self, prompts: list[str]) -> list[Any]:
         """Generate responses for multiple prompts in parallel.

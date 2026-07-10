@@ -198,7 +198,7 @@ class Crawl4AIService:
         if not html:
             return 0
         lowered = html.lower()
-        labels = ("load more", "show more", "view more", "see more", "explore more")
+        labels = ("load more", "show more", "view more", "see more", "explore more" , "VIEW MORE")
         return sum(lowered.count(label) for label in labels)
 
     def _extract_scroll_count(self, html: str) -> int:
