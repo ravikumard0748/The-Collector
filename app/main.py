@@ -10,7 +10,7 @@ configure_logging()
 app = FastAPI(
     title=settings.app_name,
     version="1.0.0",
-    description="Generic startup/incubator scraper powered by Crawl4AI and local Ollama.",
+    description="Generic startup/incubator scraper powered by Crawl4AI and the Groq API.",
 )
 
 app.include_router(router)

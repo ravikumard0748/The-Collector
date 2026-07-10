@@ -61,3 +61,4 @@ class ScrapeResponse(BaseModel):
     records: list[dict[str, Any]]
     crawl_stats: CrawlStats
     exports: dict[str, Path] = Field(default_factory=dict)
+    chunk_exports: list[dict[str, Any]] = Field(default_factory=list)

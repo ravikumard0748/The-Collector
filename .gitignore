@@ -5,5 +5,9 @@ __pycache__/
 .ruff_cache/
 .mypy_cache/
 .env
-exports/
 .env.example
+.kilo/
+cgpa.xlsx
+venv/
+cgpa.xlsx
+README.zip

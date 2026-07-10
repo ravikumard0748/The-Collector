@@ -1,6 +1,6 @@
 # Universal Startup & Incubator Scraper
 
-Backend-only FastAPI service that crawls dynamic websites with Crawl4AI and extracts startup or incubator records using local Llama 3 8B through Ollama.
+Backend-only FastAPI service that crawls dynamic websites with Crawl4AI and extracts startup or incubator records using local Llama 3.2 through Ollama.
 
 ## Setup
 
@@ -11,10 +11,10 @@ pip install -r requirements.txt
 crawl4ai-setup
 ```
 
-Ollama is checked when `/scrape` runs. If it is installed but `llama3:8b` is missing, the app runs:
+Ollama is checked when `/scrape` runs. If it is installed but `llama3.2:latest` is missing, the app runs:
 
 ```powershell
-ollama pull llama3:8b
+ollama pull llama3.2:latest
 ```
 
 If Ollama is not installed, the app attempts platform-supported installation when `AUTO_INSTALL_OLLAMA=true`; otherwise it returns installation instructions.

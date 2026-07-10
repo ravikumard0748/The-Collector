@@ -22,6 +22,16 @@ async def scrape(request: ScrapeRequest) -> ScrapeResponse:
         crawl_result = await crawler.crawl(str(request.url), crawl_detail_pages=request.crawl_detail_pages)
         records = await extractor.extract(crawl_result, request.mode)
         exports = exporter.export(records, request.mode, request.export_formats)
+        # Each chunk's output was saved separately (JSON + Excel) during extraction.
+        chunk_exports = extractor.chunk_exports
+        logger.info(
+            "scrape_completed",
+            extra={
+                "mode": request.mode.value,
+                "records": len(records),
+                "chunk_count": len(chunk_exports),
+            },
+        )
         return ScrapeResponse(
             mode=request.mode,
             source_url=str(request.url),
@@ -34,6 +44,7 @@ async def scrape(request: ScrapeRequest) -> ScrapeResponse:
                 time_taken_seconds=crawl_result.time_taken_seconds,
             ),
             exports=exports,
+            chunk_exports=chunk_exports,
         )
     except ScraperError as exc:
         logger.error("scrape_failed", extra={"error_code": exc.code, "error_message": exc.message})

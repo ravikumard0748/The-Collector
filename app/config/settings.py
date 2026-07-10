@@ -25,13 +25,19 @@ class Settings(BaseSettings):
     respect_robots_txt: bool = True
     user_agent: str = "UniversalStartupIncubatorScraper/1.0 (+https://localhost)"
 
+    # Groq (network-based LLM) settings
+    groq_api_key: str = Field(default="")
+    llm_model_name: str = Field(default="openai/gpt-oss-120b")
+    llm_temperature: float = Field(default=0.0, ge=0.0, le=1.0)
+    llm_num_predict: int = Field(default=4096, ge=256)
+    llm_chunk_size_chars: int = Field(default=100000, ge=1000)
+
+    # Ollama settings kept for backward compatibility (no longer used).
     ollama_host: HttpUrl = "http://localhost:11434"
-    llm_model_name: str = "llama3:8b"
     auto_install_ollama: bool = True
     llm_context_char_limit: int = Field(default=6000, ge=500)
-    llm_timeout_seconds: int = Field(default=300, ge=30)
-    llm_num_ctx: int = Field(default=4096, ge=2048)
-    llm_num_predict: int = Field(default=1024, ge=256)
+    llm_timeout_seconds: int = Field(default=600, ge=30)
+    llm_num_ctx: int = Field(default=8192, ge=4096)
     llm_retry_count: int = Field(default=2, ge=0)
     llm_content_token_budget: int = Field(default=3072, ge=256)
 

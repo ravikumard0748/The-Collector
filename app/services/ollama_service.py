@@ -2,6 +2,7 @@
 import json
 import logging
 import platform
+import re
 import shutil
 import subprocess
 import time
@@ -13,6 +14,21 @@ from app.config.settings import settings
 from app.utils.errors import LLMError, OllamaUnavailableError
 
 logger = logging.getLogger(__name__)
+
+
+def _extract_json(raw: str) -> str:
+    stripped = raw.strip()
+    if stripped.startswith("```"):
+        lines = stripped.splitlines()
+        if lines[0].startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].strip() == "```":
+            lines = lines[:-1]
+        stripped = "\n".join(lines).strip()
+    match = re.search(r'\{.*\}', stripped, re.DOTALL)
+    if match:
+        return match.group(0).strip()
+    return stripped
 
 
 class OllamaService:
@@ -62,7 +78,7 @@ class OllamaService:
             },
         )
         try:
-            return json.loads(raw)
+            return json.loads(_extract_json(raw))
         except json.JSONDecodeError as exc:
             snippet = raw[:500].replace("\n", " ")
             raise LLMError(f"The LLM did not return valid JSON. Response starts with: {snippet}") from exc
