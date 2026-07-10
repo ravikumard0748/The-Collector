@@ -11,9 +11,9 @@ class Settings(BaseSettings):
     app_name: str = "Universal Startup & Incubator Scraper"
     log_level: str = "INFO"
 
-    crawl_timeout_seconds: int = Field(default=60, ge=5)
+    crawl_timeout_seconds: int = Field(default=180, ge=30)
     crawl_wait_until: str = "domcontentloaded"
-    delay_before_return_html_seconds: float = Field(default=3.0, ge=0)
+    delay_before_return_html_seconds: float = Field(default=15.0, ge=0)
     max_pages: int = Field(default=20, ge=1)
     max_depth: int = Field(default=1, ge=0)
     max_scrolls: int = Field(default=12, ge=0)
@@ -29,8 +29,8 @@ class Settings(BaseSettings):
     groq_api_key: str = Field(default="")
     llm_model_name: str = Field(default="openai/gpt-oss-120b")
     llm_temperature: float = Field(default=0.0, ge=0.0, le=1.0)
-    llm_num_predict: int = Field(default=4096, ge=256)
-    llm_chunk_size_chars: int = Field(default=100000, ge=1000)
+    llm_num_predict: int = Field(default=2048, ge=256)
+    llm_chunk_size_chars: int = Field(default=15000, ge=1000)
 
     # Ollama settings kept for backward compatibility (no longer used).
     ollama_host: HttpUrl = "http://localhost:11434"
