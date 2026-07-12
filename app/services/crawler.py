@@ -43,10 +43,10 @@ class Crawl4AIService:
                 continue
             visited.add(normalized)
 
-            page = await self._crawl_single(normalized)
+            page, stats = await self._crawl_single(normalized)
             pages.append(page)
-            total_scrolls += self._extract_scroll_count(page.html)
-            total_clicks += self._estimate_button_clicks(page.html)
+            total_scrolls += stats.get("scrolls", 0) or self._extract_scroll_count(page.html)
+            total_clicks += stats.get("clicks", 0) or self._estimate_button_clicks(page.html)
 
             if crawl_detail_pages and depth < settings.max_depth:
                 for link in page.links:
@@ -76,7 +76,7 @@ class Crawl4AIService:
             time_taken_seconds=elapsed,
         )
 
-    async def _crawl_single(self, url: str) -> CrawledPage:
+    async def _crawl_single(self, url: str) -> tuple[CrawledPage, dict[str, Any]]:
         try:
             from crawl4ai import AsyncWebCrawler, BrowserConfig, CacheMode, CrawlerRunConfig
             from crawl4ai.markdown_generation_strategy import DefaultMarkdownGenerator
@@ -93,9 +93,9 @@ class Crawl4AIService:
                 "wait_until": settings.crawl_wait_until,
                 "delay_before_return_html": settings.delay_before_return_html_seconds,
                 "markdown_generator": DefaultMarkdownGenerator(),
-                "scan_full_page": False,
+                "scan_full_page": True,
                 "scroll_delay": settings.scroll_delay_ms / 1000,
-                "max_scroll_steps": 0,
+                "max_scroll_steps": settings.max_scrolls,
                 "process_iframes": True,
                 "flatten_shadow_dom": True,
                 "remove_overlay_elements": False,
@@ -140,8 +140,17 @@ class Crawl4AIService:
 
                 text = self._html_to_text(html)
                 links = self._extract_links(url, result, html)
-                logger.info("page_visited", extra={"url": url, "content_chars": len(markdown or text or html)})
-                return CrawledPage(url=url, markdown=markdown, html=html, text=text, links=links)
+                stats = self._extract_dynamic_stats(result)
+                logger.info(
+                    "page_visited",
+                    extra={
+                        "url": url,
+                        "content_chars": len(markdown or text or html),
+                        "scrolls": stats.get("scrolls", 0),
+                        "clicks": stats.get("clicks", 0),
+                    },
+                )
+                return CrawledPage(url=url, markdown=markdown, html=html, text=text, links=links), stats
             except Exception as exc:
                 last_error = exc
                 if attempt >= settings.retry_count:
@@ -194,15 +203,52 @@ class Crawl4AIService:
             tag.decompose()
         return soup.get_text("\n", strip=True)
 
+    def _extract_dynamic_stats(self, result: Any) -> dict[str, int]:
+        """Pull real scroll/click counters produced by the browser script.
+
+        Crawl4AI stores the return value of each ``js_code`` entry in
+        ``result.js_execution_result`` with the shape
+        ``{{"success": ..., "results": [{{"result": {{...}}}}]}}``. The dynamic
+        page script returns a ``{{scrolls, clicks, ...}}`` dict, so we prefer
+        that over heuristics when available.
+        """
+        raw = getattr(result, "js_execution_result", None)
+        candidates: list[Any] = []
+        if isinstance(raw, dict):
+            inner = raw.get("results")
+            if isinstance(inner, (list, tuple)):
+                for item in inner:
+                    if isinstance(item, dict):
+                        # Crawl4AI may wrap the value as {"result": {...}} or
+                        # return the script's return value directly.
+                        if "result" in item and isinstance(item["result"], dict):
+                            candidates.append(item["result"])
+                        elif "scrolls" in item or "clicks" in item:
+                            candidates.append(item)
+            if "scrolls" in raw or "clicks" in raw:
+                candidates.append(raw)
+        elif isinstance(raw, (list, tuple)):
+            candidates.extend(raw)
+        for entry in reversed(candidates):
+            if isinstance(entry, dict) and ("scrolls" in entry or "clicks" in entry):
+                return {
+                    "scrolls": int(entry.get("scrolls", 0) or 0),
+                    "clicks": int(entry.get("clicks", 0) or 0),
+                }
+        return {}
+
     def _estimate_button_clicks(self, html: str) -> int:
         if not html:
             return 0
         lowered = html.lower()
-        labels = ("load more", "show more", "view more", "see more", "explore more" , "VIEW MORE")
+        labels = (
+            "load more", "show more", "view more", "see more", "explore more",
+            "load additional", "more results", "view all", "show all",
+        )
         return sum(lowered.count(label) for label in labels)
 
     def _extract_scroll_count(self, html: str) -> int:
-        return settings.max_scrolls
+        return 0
 
     def _validate_url(self, url: str) -> None:
         parsed = urlparse(url)

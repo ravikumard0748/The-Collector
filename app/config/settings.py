@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     max_depth: int = Field(default=1, ge=0)
     max_scrolls: int = Field(default=12, ge=0)
     scroll_delay_ms: int = Field(default=800, ge=0)
+    max_dynamic_clicks: int = Field(default=50, ge=0)
+    dynamic_stall_limit: int = Field(default=3, ge=0)
+    dynamic_click_timeout_ms: int = Field(default=6000, ge=0)
     rate_limit_min_delay_seconds: float = Field(default=1.0, ge=0)
     rate_limit_max_delay_seconds: float = Field(default=3.0, ge=0)
     max_concurrent_requests: int = Field(default=2, ge=1)
@@ -29,8 +32,11 @@ class Settings(BaseSettings):
     groq_api_key: str = Field(default="")
     llm_model_name: str = Field(default="openai/gpt-oss-120b")
     llm_temperature: float = Field(default=0.0, ge=0.0, le=1.0)
-    llm_num_predict: int = Field(default=2048, ge=256)
-    llm_chunk_size_chars: int = Field(default=15000, ge=1000)
+    llm_num_predict: int = Field(default=8192, ge=256)
+    llm_chunk_size_chars: int = Field(default=6000, ge=1000)
+    llm_reasoning_effort: str = Field(default="low")
+    llm_inter_chunk_delay_seconds: float = Field(default=65.0, ge=0)
+    llm_max_request_tokens: int = Field(default=7000, ge=1000)
 
     # Ollama settings kept for backward compatibility (no longer used).
     ollama_host: HttpUrl = "http://localhost:11434"

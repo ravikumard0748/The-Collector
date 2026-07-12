@@ -56,7 +56,7 @@ class EntityExtractor:
                     "llm_chunk_failed", extra={"chunk": index, "error": str(exc)}
                 )
             if index < len(prompts):
-                await asyncio.sleep(5)
+                await asyncio.sleep(settings.llm_inter_chunk_delay_seconds)
 
         stamp = datetime.utcnow().strftime("%Y%m%d%H%M%S")
         merged: list[dict[str, Any]] = []

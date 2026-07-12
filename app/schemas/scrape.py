@@ -19,7 +19,7 @@ class ExportFormat(str, Enum):
 class ScrapeRequest(BaseModel):
     url: HttpUrl
     mode: ScrapeMode
-    export_formats: list[ExportFormat] = Field(default_factory=list)
+    export_formats: list[ExportFormat] = Field(default_factory=lambda: [ExportFormat.xlsx])
     crawl_detail_pages: bool = False
 
     @field_validator("export_formats")
