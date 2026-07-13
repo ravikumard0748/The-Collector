@@ -30,13 +30,20 @@ class Settings(BaseSettings):
 
     # Groq (network-based LLM) settings
     groq_api_key: str = Field(default="")
-    llm_model_name: str = Field(default="openai/gpt-oss-120b")
+    llm_model_name: str = Field(default="llama-3.1-8b-instant")
     llm_temperature: float = Field(default=0.0, ge=0.0, le=1.0)
     llm_num_predict: int = Field(default=8192, ge=256)
     llm_chunk_size_chars: int = Field(default=6000, ge=1000)
     llm_reasoning_effort: str = Field(default="low")
     llm_inter_chunk_delay_seconds: float = Field(default=65.0, ge=0)
     llm_max_request_tokens: int = Field(default=7000, ge=1000)
+    llm_fallback_models: list[str] = Field(default_factory=lambda: [
+        "openai/gpt-oss-20b",
+        "llama-3.3-70b-versatile",
+        "llama-3.1-8b-instant",
+        "qwen/qwen3-32b",
+    ])
+    groq_fallback_api_keys: list[str] = Field(default_factory=list)
 
     # Ollama settings kept for backward compatibility (no longer used).
     ollama_host: HttpUrl = "http://localhost:11434"

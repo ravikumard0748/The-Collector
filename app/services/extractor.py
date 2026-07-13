@@ -12,13 +12,15 @@ from app.schemas.scrape import IncubatorRecord, ScrapeMode, StartupRecord
 from app.services.groq_service import GroqService
 from app.utils.errors import LLMError, NoEntitiesFoundError
 from app.utils.export_utils import save_results
+from app.services.crawl_monitor import CrawlMonitor
 
 logger = logging.getLogger(__name__)
 
 
 class EntityExtractor:
-    def __init__(self, groq: GroqService | None = None) -> None:
+    def __init__(self, groq: GroqService | None = None, monitor: CrawlMonitor | None = None) -> None:
         self.groq = groq or GroqService()
+        self.monitor = monitor
         # Populated after each extract() call for downstream export/reporting.
         self.chunk_results: list[list[dict[str, Any]]] = []
         self.chunk_exports: list[dict[str, Any]] = []
@@ -29,10 +31,22 @@ class EntityExtractor:
 
         content = self._build_content(crawl_result, mode)
         if not content.strip():
+            if self.monitor:
+                await self.monitor.error("No textual content was available for extraction.")
             raise NoEntitiesFoundError("No textual content was available for extraction.")
 
         chunks = self._chunk_content(content)
         prompts = [self._build_prompt(chunk, mode) for chunk in chunks]
+        logger.info(
+            "extraction_start",
+            extra={
+                "mode": mode.value,
+                "total_chunks": len(chunks),
+                "content_chars": len(content),
+            },
+        )
+        if self.monitor:
+            await self.monitor.start_extraction(len(chunks))
         logger.info(
             "llm_chunks_built",
             extra={
@@ -44,30 +58,21 @@ class EntityExtractor:
             },
         )
 
-        # Sequential Groq calls with delay between each to avoid rate limits.
-        payloads: list[Any] = []
-        for index, prompt in enumerate(prompts, start=1):
-            try:
-                payload = await self.groq.generate_json(prompt)
-                payloads.append(payload)
-            except Exception as exc:
-                payloads.append(exc)
-                logger.warning(
-                    "llm_chunk_failed", extra={"chunk": index, "error": str(exc)}
-                )
-            if index < len(prompts):
-                await asyncio.sleep(settings.llm_inter_chunk_delay_seconds)
-
         stamp = datetime.utcnow().strftime("%Y%m%d%H%M%S")
         merged: list[dict[str, Any]] = []
         errors: list[str] = []
+        incremental_base = settings.export_directory / f"{mode.value}_scrape_incremental_{stamp}"
 
-        for index, payload in enumerate(payloads, start=1):
-            if isinstance(payload, Exception):
-                errors.append(f"chunk {index}: {payload}")
+        for index, prompt in enumerate(prompts, start=1):
+            try:
+                payload = await self.groq.generate_json(prompt)
+            except Exception as exc:
+                errors.append(f"chunk {index}: {exc}")
                 logger.warning(
-                    "llm_chunk_failed", extra={"chunk": index, "error": str(payload)}
+                    "llm_chunk_failed", extra={"chunk": index, "error": str(exc)}
                 )
+                if index < len(prompts):
+                    await asyncio.sleep(settings.llm_inter_chunk_delay_seconds)
                 continue
             try:
                 records = self._coerce_records(payload)
@@ -78,20 +83,33 @@ class EntityExtractor:
                 logger.warning(
                     "llm_chunk_invalid", extra={"chunk": index, "error": str(exc)}
                 )
+                if index < len(prompts):
+                    await asyncio.sleep(settings.llm_inter_chunk_delay_seconds)
                 continue
 
-            # Save each chunk's output separately to JSON + Excel.
             base = settings.export_directory / f"{mode.value}_chunk_{index}_{stamp}"
             files = save_results(deduped, base)
             self.chunk_results.append(deduped)
             self.chunk_exports.append(
                 {"chunk": index, "count": len(deduped), "exports": files}
             )
-            logger.info(
-                "llm_chunk_extracted",
-                extra={"chunk": index, "records_extracted": len(deduped), "exports": files},
-            )
             merged.extend(deduped)
+            save_results(merged, incremental_base)
+            if self.monitor:
+                await self.monitor.chunk_complete(index, len(deduped))
+            logger.info(
+                "extraction_chunk_complete",
+                extra={
+                    "chunk": index,
+                    "total_chunks": len(chunks),
+                    "records_in_chunk": len(deduped),
+                    "total_records_so_far": len(merged),
+                    "incremental_saved": True,
+                },
+            )
+
+            if index < len(prompts):
+                await asyncio.sleep(settings.llm_inter_chunk_delay_seconds)
 
         # Final merge across all chunk outputs.
         final = self._deduplicate(merged, mode)
@@ -111,6 +129,17 @@ class EntityExtractor:
             raise NoEntitiesFoundError(
                 f"No {mode.value} entities were found in the crawled content."
             )
+        logger.info(
+            "extraction_complete",
+            extra={
+                "mode": mode.value,
+                "total_records": len(final),
+                "total_chunks": len(chunks),
+                "errors": errors,
+            },
+        )
+        if self.monitor:
+            await self.monitor.complete(len(final))
         return final
 
     def _chunk_content(self, content: str) -> list[str]:

@@ -1,0 +1,27 @@
+{
+  "source_url": "https://www.startupindia.gov.in/content/sih/en/search.html?roles=Startup&page=0#",
+  "mode": "",
+  "status": "complete",
+  "phase": "done",
+  "current_page_url": "",
+  "pages_visited": 1,
+  "total_clicks": 50,
+  "total_scrolls": 17,
+  "current_chunk": 12,
+  "total_chunks": 12,
+  "chunk_records_so_far": 459,
+  "error": "",
+  "started_at": "2026-07-13T08:54:52.859522",
+  "updated_at": "2026-07-13T09:10:03.124199",
+  "page_history": [
+    {
+      "url": "https://www.startupindia.gov.in/content/sih/en/search.html?roles=Startup&page=0",
+      "clicks": 50,
+      "scrolls": 17,
+      "content_chars": 184076,
+      "visited_at": "2026-07-13T08:56:53.663931",
+      "started_at": "2026-07-13T08:54:52.863911",
+      "duration_seconds": 120.80002
+    }
+  ]
+}

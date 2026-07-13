@@ -19,15 +19,20 @@ logger = logging.getLogger(__name__)
 
 
 class Crawl4AIService:
-    def __init__(self, rate_limiter: RateLimiter | None = None) -> None:
+    def __init__(self, rate_limiter: RateLimiter | None = None, monitor: Any = None) -> None:
         self.rate_limiter = rate_limiter or RateLimiter()
+        self.monitor = monitor
 
     async def crawl(self, url: str, crawl_detail_pages: bool = False) -> CrawlResult:
         start = time.perf_counter()
         logger.info("crawl_start", extra={"url": url})
+        if self.monitor:
+            await self.monitor.start_crawl(url, "")
         self._validate_url(url)
 
         if settings.respect_robots_txt and not await asyncio.to_thread(self._robots_allowed, url):
+            if self.monitor:
+                await self.monitor.error(f"robots.txt disallows crawling {url}")
             raise CrawlError(f"robots.txt disallows crawling {url}")
 
         pages: list[CrawledPage] = []
@@ -43,10 +48,44 @@ class Crawl4AIService:
                 continue
             visited.add(normalized)
 
+            logger.info(
+                "crawl_page_start",
+                extra={
+                    "url": normalized,
+                    "depth": depth,
+                    "pages_visited": len(pages),
+                    "queue_size": len(queue),
+                },
+            )
+            if self.monitor:
+                await self.monitor.page_start(normalized)
+
             page, stats = await self._crawl_single(normalized)
             pages.append(page)
             total_scrolls += stats.get("scrolls", 0) or self._extract_scroll_count(page.html)
             total_clicks += stats.get("clicks", 0) or self._estimate_button_clicks(page.html)
+
+            logger.info(
+                "crawl_page_complete",
+                extra={
+                    "url": normalized,
+                    "depth": depth,
+                    "clicks": stats.get("clicks", 0) or self._estimate_button_clicks(page.html),
+                    "scrolls": stats.get("scrolls", 0) or self._extract_scroll_count(page.html),
+                    "content_chars": len(page.markdown or page.text or page.html),
+                    "total_pages": len(pages),
+                    "total_clicks": total_clicks,
+                    "total_scrolls": total_scrolls,
+                    "links_found": len(page.links),
+                },
+            )
+            if self.monitor:
+                await self.monitor.page_complete(
+                    normalized,
+                    clicks=stats.get("clicks", 0) or self._estimate_button_clicks(page.html),
+                    scrolls=stats.get("scrolls", 0) or self._extract_scroll_count(page.html),
+                    content_chars=len(page.markdown or page.text or page.html),
+                )
 
             if crawl_detail_pages and depth < settings.max_depth:
                 for link in page.links:
@@ -56,6 +95,8 @@ class Crawl4AIService:
                         queue.append((link, depth + 1))
 
         elapsed = round(time.perf_counter() - start, 3)
+        if self.monitor:
+            await self.monitor.crawl_complete(len(pages), total_clicks, total_scrolls)
         logger.info(
             "crawl_completion",
             extra={
